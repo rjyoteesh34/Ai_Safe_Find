@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+
+{% block title %}Detection Results - {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2><i class="fas fa-camera-retro"></i> Detection Results</h2>
+    </div>
+</div>
+
+<div id="results-container" class="row">
+    <div class="col">
+        <div class="card w-100">
+            <div class="card-body text-center">
+                <div class="sf-empty-guidance">
+                    <span class="sf-empty-guidance__icon"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i></span>
+                    <div>
+                        <h3>No detection records yet</h3>
+                        <p>Process an image, video, or webcam frame to add a result to your history.</p>
+                        <div class="sf-empty-guidance__actions">
+                            <a class="btn btn-sm btn-primary" href="{{ url_for('detection.detection_index') }}">Open detection</a>
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('detections_page') }}">View history</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col">
+        <a href="{{ url_for('detection.detection_index') }}" class="btn btn-outline-primary">
+            <i class="fas fa-arrow-left"></i> Back to Detection
+        </a>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+async function loadResults() {
+    const container = document.getElementById('results-container');
+    
+    try {
+        const response = await fetch('{{ url_for("history.list_detections") }}?per_page=20');
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        if (!data.detections.length) return;
+
+        container.replaceChildren();
+        data.detections.forEach(detection => {
+            const column = document.createElement('div');
+            column.className = 'col-md-6 mb-3';
+            const card = document.createElement('article');
+            card.className = 'card h-100';
+            const header = document.createElement('div');
+            header.className = 'card-header';
+            header.textContent = `${detection.created_at ? new Date(detection.created_at).toLocaleString() : 'Date unavailable'} · ${detection.source_type || 'Unknown source'}`;
+            const body = document.createElement('div');
+            body.className = 'card-body';
+            const match = document.createElement('p');
+            match.className = detection.matched_person_name ? 'alert alert-warning' : 'text-muted';
+            match.textContent = detection.matched_person_name
+                ? `Possible match: ${detection.matched_person_name}`
+                : 'No possible match recorded';
+            const similarity = document.createElement('p');
+            similarity.textContent = `Similarity: ${detection.similarity_score == null ? 'Not available' : `${(detection.similarity_score * 100).toFixed(1)}%`}`;
+            const confidence = document.createElement('p');
+            confidence.className = 'mb-0';
+            confidence.textContent = `Confidence: ${detection.confidence_score == null ? 'Not available' : `${(detection.confidence_score * 100).toFixed(1)}%`}`;
+            body.append(match, similarity, confidence);
+            card.append(header, body);
+            column.appendChild(card);
+            container.appendChild(column);
+        });
+    } catch (error) {
+        container.textContent = `Detection results could not be loaded: ${error.message}`;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadResults);
+</script>
+{% endblock %}

@@ -1,0 +1,208 @@
+{% extends 'base.html' %}
+
+{% block title %}Overview - SAFE FIND{% endblock %}
+{% block page_context %}Overview{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">Operations overview</span>
+        <h1>Casework at a glance</h1>
+        <p>Review open cases, recent detections, and follow-up that needs attention.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('persons.new_person') }}">
+        <i class="fas fa-plus me-2"></i>Register a person
+    </a>
+</header>
+
+<section class="sf-briefing mb-4">
+    <h2>Every lead deserves a clear next step.</h2>
+    <p>Keep case details current, review potential matches, and record decisions in one place.</p>
+</section>
+
+<section class="sf-stat-strip mb-4" aria-label="Casework summary">
+    <div class="sf-stat">
+        <span class="sf-stat-label">Active cases</span>
+        <strong class="sf-stat-value" id="active-cases">—</strong>
+    </div>
+    <div class="sf-stat">
+        <span class="sf-stat-label">Detections today</span>
+        <strong class="sf-stat-value" id="detections-today">—</strong>
+    </div>
+    <div class="sf-stat">
+        <span class="sf-stat-label">Alerts to review</span>
+        <strong class="sf-stat-value" id="pending-alerts">—</strong>
+    </div>
+    <div class="sf-stat">
+        <span class="sf-stat-label">Verified matches</span>
+        <strong class="sf-stat-value" id="verified-matches">—</strong>
+    </div>
+</section>
+
+<div class="row g-4">
+    <section class="col-xl-8">
+        <div class="sf-panel h-100">
+            <div class="d-flex align-items-center justify-content-between p-3 border-bottom">
+                <div>
+                    <h2 class="h5 mb-1">Recent detection activity</h2>
+                    <p class="small text-muted mb-0">Latest records from image, video, and camera checks</p>
+                </div>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('detections_page') }}">Open history</a>
+            </div>
+            <div class="sf-table-wrap border-0 rounded-0">
+                <table class="table table-hover" id="recent-detections-table">
+                    <thead>
+                        <tr><th>Time</th><th>Source</th><th>Person</th><th>Similarity</th><th>Review</th></tr>
+                    </thead>
+                    <tbody id="recent-detections">
+                        <tr><td colspan="5" class="sf-empty-state">Loading activity…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <aside class="col-xl-4">
+        <div class="sf-panel h-100 p-3">
+            <span class="sf-eyebrow">Shortcuts</span>
+            <h2 class="h5 mb-3">Continue casework</h2>
+            <div class="d-grid gap-2">
+                <a class="btn btn-primary text-start" href="{{ url_for('persons.list_persons') }}">
+                    <i class="fas fa-folder-open me-2"></i>Find a missing-person case
+                </a>
+                <a class="btn btn-outline-secondary text-start" href="{{ url_for('detection.detection_index') }}">
+                    <i class="fas fa-camera me-2"></i>Check an image or video
+                </a>
+                <a class="btn btn-outline-secondary text-start" href="{{ url_for('alerts_page') }}">
+                    <i class="fas fa-bell me-2"></i>Review alerts
+                </a>
+            </div>
+            <div class="mt-4 pt-3 border-top">
+                <h3 class="h6">Detection trend</h3>
+                <div class="chart-container">
+                    <canvas id="detection-chart" aria-label="Detections per day"></canvas>
+                    <div id="detection-chart-empty" class="sf-chart-empty" role="status" hidden>
+                        <i class="fas fa-chart-line" aria-hidden="true"></i>
+                        <strong>No detection activity yet</strong>
+                        <p>Run a check to begin building an activity trend.</p>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('detection.detection_index') }}">Open detection</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
+<div id="dashboard-error" class="sf-error-state" role="status" hidden></div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let detectionChart;
+
+async function getJson(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error(`Request failed (${response.status})`);
+    }
+    return response.json();
+}
+
+async function loadDashboard() {
+    const errorBox = document.getElementById('dashboard-error');
+    try {
+        const [stats, recent, trend] = await Promise.all([
+            getJson('{{ url_for("reports.dashboard_stats") }}'),
+            getJson('{{ url_for("history.list_detections") }}?per_page=6'),
+            getJson('{{ url_for("reports.detection_statistics") }}?days=7')
+        ]);
+
+        document.getElementById('active-cases').textContent = stats.active_cases ?? 0;
+        document.getElementById('detections-today').textContent = stats.detections_today ?? 0;
+        document.getElementById('pending-alerts').textContent = stats.pending_alerts ?? 0;
+        document.getElementById('verified-matches').textContent = stats.verified_matches ?? 0;
+
+        const tbody = document.getElementById('recent-detections');
+        tbody.replaceChildren();
+        if (!recent.detections.length) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 5;
+            cell.className = 'sf-empty-cell';
+            const panel = document.createElement('div');
+            panel.className = 'sf-empty-guidance';
+            const icon = document.createElement('span');
+            icon.className = 'sf-empty-guidance__icon';
+            icon.innerHTML = '<i class="fas fa-camera" aria-hidden="true"></i>';
+            const content = document.createElement('div');
+            const title = document.createElement('h3');
+            title.textContent = 'No detection activity yet';
+            const description = document.createElement('p');
+            description.textContent = 'Process an image, video, or webcam frame to create the first reviewable record.';
+            const actions = document.createElement('div');
+            actions.className = 'sf-empty-guidance__actions';
+            const detectionLink = document.createElement('a');
+            detectionLink.className = 'btn btn-sm btn-primary';
+            detectionLink.href = "{{ url_for('detection.detection_index') }}";
+            detectionLink.textContent = 'Open detection';
+            actions.appendChild(detectionLink);
+            content.append(title, description, actions);
+            panel.append(icon, content);
+            cell.appendChild(panel);
+        } else {
+            recent.detections.forEach(item => {
+                const row = tbody.insertRow();
+                const values = [
+                    item.created_at ? new Date(item.created_at).toLocaleString() : '—',
+                    item.source_type || '—',
+                    item.matched_person_name || 'No match',
+                    item.similarity_score == null ? '—' : `${(item.similarity_score * 100).toFixed(1)}%`,
+                    item.verified === 1 ? 'Verified' : item.verified === 0 ? 'Not a match' : 'Pending'
+                ];
+                values.forEach(value => row.insertCell().textContent = value);
+            });
+        }
+
+        const chartCanvas = document.getElementById('detection-chart');
+        const chartEmpty = document.getElementById('detection-chart-empty');
+        const dailyActivity = trend.daily || [];
+        if (!dailyActivity.length) {
+            chartCanvas.hidden = true;
+            chartEmpty.hidden = false;
+            if ((stats.total_detections || 0) > 0) {
+                chartEmpty.querySelector('strong').textContent = 'No activity in the last seven days';
+                chartEmpty.querySelector('p').textContent = 'Earlier checks remain available in detection history.';
+            }
+        } else {
+            chartCanvas.hidden = false;
+            chartEmpty.hidden = true;
+            if (detectionChart) detectionChart.destroy();
+            detectionChart = new Chart(chartCanvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: dailyActivity.map(item => item.day),
+                    datasets: [{
+                        label: 'Detections',
+                        data: dailyActivity.map(item => item.count),
+                        borderColor: '#2d6b5f',
+                        backgroundColor: 'rgba(45, 107, 95, 0.12)',
+                        fill: true,
+                        tension: 0.25
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        }
+    } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = `Dashboard data could not be loaded: ${error.message}`;
+    }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

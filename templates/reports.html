@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}Reports - SAFE FIND{% endblock %}
+{% block page_context %}Reports{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">System record</span>
+        <h1>Reports &amp; trends</h1>
+        <p>A concise view of case volume, detection activity, and alert outcomes.</p>
+    </div>
+    <a class="btn btn-outline-primary" href="{{ url_for('reports.export_csv') }}">
+        <i class="fas fa-download me-2"></i>Export detections
+    </a>
+</header>
+
+<section class="sf-stat-strip mb-4" aria-label="Report totals">
+    <div class="sf-stat"><span class="sf-stat-label">Missing-person cases</span><strong id="statPersons" class="sf-stat-value">—</strong></div>
+    <div class="sf-stat"><span class="sf-stat-label">Recorded detections</span><strong id="statDetections" class="sf-stat-value">—</strong></div>
+    <div class="sf-stat"><span class="sf-stat-label">Alerts awaiting review</span><strong id="statAlerts" class="sf-stat-value">—</strong></div>
+    <div class="sf-stat"><span class="sf-stat-label">Match rate</span><strong id="statMatchRate" class="sf-stat-value">—</strong></div>
+</section>
+
+<div class="row g-4">
+    <section class="col-lg-7">
+        <div class="sf-panel p-3 h-100">
+            <div class="mb-3">
+                <h2 class="h5 mb-1">Daily detections</h2>
+                <p class="small text-muted mb-0">Activity recorded during the last 30 days</p>
+            </div>
+            <div class="chart-container">
+                <canvas id="dailyChart" aria-label="Daily detection counts"></canvas>
+                <div id="dailyChart-empty" class="sf-chart-empty" role="status" hidden>
+                    <i class="fas fa-chart-column" aria-hidden="true"></i>
+                    <strong>No detection activity in this period</strong>
+                    <p>Once a check is processed, its daily count will appear here.</p>
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('detection.detection_index') }}">Open detection</a>
+                </div>
+            </div>
+        </div>
+    </section>
+    <section class="col-lg-5">
+        <div class="sf-panel p-3 h-100">
+            <div class="mb-3">
+                <h2 class="h5 mb-1">Alert outcomes</h2>
+                <p class="small text-muted mb-0">Current distribution by status</p>
+            </div>
+            <div class="chart-container">
+                <canvas id="alertChart" aria-label="Alert counts by status"></canvas>
+                <div id="alertChart-empty" class="sf-chart-empty" role="status" hidden>
+                    <i class="fas fa-bell-slash" aria-hidden="true"></i>
+                    <strong>No alert outcomes to report</strong>
+                    <p>Possible matches create alerts for review. No alerts have been generated yet.</p>
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('detection.detection_index') }}">Open detection</a>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+<div id="reports-error" class="sf-error-state" role="status" hidden></div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let dailyChart;
+let alertChart;
+
+async function reportJson(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    return response.json();
+}
+
+async function loadReports() {
+    const errorBox = document.getElementById('reports-error');
+    try {
+        const [stats, trend, alerts] = await Promise.all([
+            reportJson('{{ url_for("reports.dashboard_stats") }}'),
+            reportJson('{{ url_for("reports.detection_statistics") }}?days=30'),
+            reportJson('{{ url_for("alerts.alert_stats") }}')
+        ]);
+
+        document.getElementById('statPersons').textContent = stats.total_missing_persons ?? 0;
+        document.getElementById('statDetections').textContent = stats.total_detections ?? 0;
+        document.getElementById('statAlerts').textContent = stats.pending_alerts ?? 0;
+        document.getElementById('statMatchRate').textContent = stats.total_detections
+            ? `${stats.match_rate ?? 0}%`
+            : '—';
+
+        const dailyCanvas = document.getElementById('dailyChart');
+        const dailyEmpty = document.getElementById('dailyChart-empty');
+        const dailyActivity = trend.daily || [];
+        if (!dailyActivity.length) {
+            dailyCanvas.hidden = true;
+            dailyEmpty.hidden = false;
+        } else {
+            dailyCanvas.hidden = false;
+            dailyEmpty.hidden = true;
+            if (dailyChart) dailyChart.destroy();
+            dailyChart = new Chart(dailyCanvas, {
+                type: 'bar',
+                data: {
+                    labels: dailyActivity.map(item => item.day),
+                    datasets: [{
+                        label: 'Detections',
+                        data: dailyActivity.map(item => item.count),
+                        backgroundColor: '#2d6b5f',
+                        borderRadius: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        }
+
+        const statusCounts = alerts.status_counts || {};
+        const labels = Object.keys(statusCounts);
+        const values = Object.values(statusCounts);
+        const alertCanvas = document.getElementById('alertChart');
+        const alertEmpty = document.getElementById('alertChart-empty');
+        if (!labels.length || !values.some(value => value > 0)) {
+            alertCanvas.hidden = true;
+            alertEmpty.hidden = false;
+        } else {
+            alertCanvas.hidden = false;
+            alertEmpty.hidden = true;
+            if (alertChart) alertChart.destroy();
+            alertChart = new Chart(alertCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: ['#d99a2b', '#4b8c7d', '#2d6b5f', '#b84b3c']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+    } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = `Reports could not be loaded: ${error.message}`;
+        document.getElementById('dailyChart').hidden = true;
+        document.getElementById('alertChart').hidden = true;
+        document.getElementById('dailyChart-empty').hidden = false;
+        document.getElementById('alertChart-empty').hidden = false;
+        document.querySelector('#dailyChart-empty strong').textContent = 'Chart data is unavailable';
+        document.querySelector('#dailyChart-empty p').textContent = 'Check the connection and reload reports.';
+        document.querySelector('#alertChart-empty strong').textContent = 'Chart data is unavailable';
+        document.querySelector('#alertChart-empty p').textContent = 'Check the connection and reload reports.';
+    }
+}
+
+loadReports();
+</script>
+{% endblock %}

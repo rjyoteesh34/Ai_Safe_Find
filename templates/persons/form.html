@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if edit_mode %}Edit{% endif %} Missing Person - {{ APP_NAME }}{% endblock %}
+{% block page_context %}{% if edit_mode %}Update case{% else %}New case{% endif %}{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">{% if edit_mode %}Case update{% else %}Case intake{% endif %}</span>
+        <h1>{% if edit_mode %}Update case details{% else %}Register a missing person{% endif %}</h1>
+        <p>{% if edit_mode %}This form loads the current record so you can correct or add information.{% else %}Enter accurate, verified information. You can add or update a photo later.{% endif %}</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('persons.list_persons') }}">Back to cases</a>
+</header>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <form id="person-form" method="POST" action="{% if edit_mode %}{{ url_for('registration_api.update_missing_person', person_id=person_id) }}{% else %}{{ url_for('persons.create_person') }}{% endif %}" enctype="multipart/form-data">
+                    <input type="hidden" name="person_id" id="person-id" {% if person_id %}value="{{ person_id }}"{% endif %}>
+                    
+                    <!-- Basic Info -->
+                    <h5 class="mb-3">Basic Information</h5>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="name" class="form-label">Name *</label>
+                            <input type="text" class="form-control" id="name" name="name" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="age" class="form-label">Age</label>
+                            <input type="number" class="form-control" id="age" name="age">
+                        </div>
+                        <div class="col-md-3">
+                            <label for="gender" class="form-label">Gender</label>
+                            <select class="form-select" id="gender" name="gender">
+                                <option value="">Select</option>
+                                <option value="male">Male</option>
+                                <option value="female">Female</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <!-- Last Seen -->
+                    <h5 class="mb-3">Last Seen Information</h5>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="last_seen_location" class="form-label">Last Seen Location</label>
+                            <input type="text" class="form-control" id="last_seen_location" name="last_seen_location">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="last_seen_datetime" class="form-label">Last Seen Date & Time</label>
+                            <input type="datetime-local" class="form-control" id="last_seen_datetime" name="last_seen_datetime">
+                        </div>
+                    </div>
+                    
+                    <!-- Contact & Description -->
+                    <h5 class="mb-3">Contact & Description</h5>
+                    <div class="mb-3">
+                        <label for="contact_info" class="form-label">Contact Information</label>
+                        <input type="text" class="form-control" id="contact_info" name="contact_info" placeholder="Phone, email, family contact, etc.">
+                    </div>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3" placeholder="Physical description, clothing, distinguishing features..."></textarea>
+                    </div>
+                    
+                    <!-- Photo Upload -->
+                    <h5 class="mb-3">Photo (Optional)</h5>
+                    <div class="mb-3">
+                        <input class="form-control" type="file" id="photo" name="photo" accept="image/*">
+                        <small class="text-muted">Upload a clear front-facing photo</small>
+                    </div>
+                    
+                    <!-- Status -->
+                    <div class="mb-3">
+                        <label for="status" class="form-label">Status</label>
+                        <select class="form-select" id="status" name="status">
+                            <option value="active">Active</option>
+                            <option value="archived">Archived</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Submit -->
+                    <button type="submit" class="btn btn-primary w-100">{% if edit_mode %}Save changes{% else %}Create case{% endif %}</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Tips</h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0">
+                    <li class="mb-2"><i class="fas fa-check text-success"></i> Use clear, well-lit photos</li>
+                    <li class="mb-2"><i class="fas fa-check text-success"></i> Front-facing photos work best</li>
+                    <li class="mb-2"><i class="fas fa-check text-success"></i> Include distinguishing features</li>
+                    <li class="mb-2"><i class="fas fa-exclamation-triangle text-warning"></i> Keep contact info updated</li>
+                    <li><i class="fas fa-heart text-danger"></i> Report immediately if matched</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('person-form');
+
+    {% if person_id %}
+    // Load existing person data
+    fetch('{{ url_for("registration_api.get_missing_person", person_id=person_id) }}')
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Could not load this missing-person record.');
+            }
+            return response.json();
+        })
+        .then(person => {
+            document.getElementById('name').value = person.name || '';
+            document.getElementById('age').value = person.age || '';
+            document.getElementById('gender').value = person.gender || '';
+            document.getElementById('last_seen_location').value = person.last_seen_location || '';
+            document.getElementById('last_seen_datetime').value = (person.last_seen_datetime || '').replace(' ', 'T').slice(0, 16);
+            document.getElementById('contact_info').value = person.contact_info || '';
+            document.getElementById('description').value = person.description || '';
+            document.getElementById('status').value = person.status || 'active';
+        })
+        .catch(error => {
+            alert(error.message);
+        });
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const formData = new FormData(form);
+        const lastSeenDateTime = formData.get('last_seen_datetime');
+        if (lastSeenDateTime) {
+            formData.set('last_seen_datetime', `${lastSeenDateTime.replace('T', ' ')}:00`);
+        }
+
+        try {
+            const response = await fetch(form.action, { method: 'PUT', body: formData });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error || 'Could not update this record.');
+            }
+            window.location.href = '{{ url_for("persons.person_detail", person_id=person_id) }}';
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+    {% endif %}
+});
+</script>
+{% endblock %}

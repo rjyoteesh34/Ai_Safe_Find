@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}SAFE FIND - Home{% endblock %}
+
+{% block content %}
+<div class="sf-home-page">
+    <section class="sf-home-hero">
+        <div class="sf-home-copy">
+            <p class="sf-home-eyebrow"><span></span> Missing-person casework</p>
+            <h1>Keep the search<br>in clear focus.</h1>
+            <p class="sf-home-intro">Bring missing-person records, image checks, and follow-up into one steady workflow.</p>
+            <div class="sf-home-actions">
+                {% if session.get('user_id') %}
+                <a href="{{ url_for('dashboard_page') }}" class="sf-home-button sf-home-button-primary">
+                    <span>Open casework</span><i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </a>
+                {% else %}
+                <a href="{{ url_for('login_page') }}" class="sf-home-button sf-home-button-primary">
+                    <span>Sign in</span><i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </a>
+                <a href="{{ url_for('register_page') }}" class="sf-home-button sf-home-button-secondary">Create an account</a>
+                {% endif %}
+            </div>
+            <p class="sf-home-method"><i class="fas fa-crosshairs" aria-hidden="true"></i> Face detection <span></span> Face embeddings <span></span> Similarity review</p>
+        </div>
+
+        <div class="sf-home-scene" aria-hidden="true">
+            <div class="sf-home-scene-grid"></div>
+            <div class="sf-home-scene-inner">
+                <div class="sf-home-axis sf-home-axis-one"></div>
+                <div class="sf-home-axis sf-home-axis-two"></div>
+                <div class="sf-home-orbit sf-home-orbit-one"></div>
+                <div class="sf-home-orbit sf-home-orbit-two"></div>
+                <div class="sf-home-orbit sf-home-orbit-three"></div>
+                <div class="sf-home-globe">
+                    <span class="sf-home-globe-latitude"></span>
+                    <span class="sf-home-globe-longitude"></span>
+                    <span class="sf-home-landmass sf-home-landmass-one"></span>
+                    <span class="sf-home-landmass sf-home-landmass-two"></span>
+                    <span class="sf-home-scan"></span>
+                    <span class="sf-home-target"><i class="fas fa-location-crosshairs"></i></span>
+                    <span class="sf-home-globe-rim"></span>
+                </div>
+                <div class="sf-home-platform">
+                    <span></span><span></span><span></span>
+                </div>
+                <div class="sf-home-readout sf-home-readout-case">
+                    <span class="sf-home-readout-icon"><i class="fas fa-folder-open"></i></span>
+                    <span><small>CASE REGISTER</small><strong>Records in one view</strong></span>
+                </div>
+                <div class="sf-home-readout sf-home-readout-match">
+                    <span class="sf-home-readout-icon sf-home-readout-icon-amber"><i class="fas fa-eye"></i></span>
+                    <span><small>REVIEW BEFORE ACTION</small><strong>Human-led decisions</strong></span>
+                </div>
+                <div class="sf-home-scene-caption"><span class="sf-home-live-dot"></span> SEARCH FIELD / 01</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="sf-home-workflow" aria-labelledby="workflow-title">
+        <div class="sf-home-section-heading">
+            <div>
+                <span class="sf-home-section-kicker">A steady workflow</span>
+                <h2 id="workflow-title">From record to review</h2>
+            </div>
+            <p>Each step keeps the information and follow-up close together.</p>
+        </div>
+        <div class="sf-home-steps">
+            <article class="sf-home-step">
+                <span class="sf-home-step-number">01</span>
+                <div class="sf-home-step-icon"><i class="fas fa-address-card" aria-hidden="true"></i></div>
+                <h3>Register a case</h3>
+                <p>Add identifying details and keep the missing-person record current.</p>
+            </article>
+            <article class="sf-home-step">
+                <span class="sf-home-step-number">02</span>
+                <div class="sf-home-step-icon"><i class="fas fa-camera" aria-hidden="true"></i></div>
+                <h3>Check an image</h3>
+                <p>Submit an image, video, or webcam check against active cases.</p>
+            </article>
+            <article class="sf-home-step">
+                <span class="sf-home-step-number">03</span>
+                <div class="sf-home-step-icon"><i class="fas fa-clipboard-check" aria-hidden="true"></i></div>
+                <h3>Review the result</h3>
+                <p>Examine potential matches and record the next action in the case history.</p>
+            </article>
+        </div>
+    </section>
+
+    <section class="sf-home-project" aria-label="Project information">
+        <div>
+            <span class="sf-home-section-kicker">Research prototype</span>
+            <p>SAFE FIND was developed at <strong>Sathyabama Institute of Science and Technology</strong>, Chennai, India.</p>
+        </div>
+        <div class="sf-home-project-meta">
+            <span>Computer Science and Engineering</span>
+            <span>Rishitha Reddy · Ellendula Thirumala Sai · P. Malathi, M.E. (Ph.D.)</span>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script src="{{ url_for('static', filename='js/home-motion.js') }}" defer></script>
+{% endblock %}

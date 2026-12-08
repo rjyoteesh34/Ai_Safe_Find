@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+
+{% block title %}Your Profile - SAFE FIND{% endblock %}
+{% block page_context %}Profile{% endblock %}
+
+{% block content %}
+<div class="sf-profile-page">
+    <div class="sf-page-head">
+        <div>
+            <span class="sf-eyebrow">Account and project activity</span>
+            <h1>Your profile</h1>
+            <p>Account details, casework contributions, and a view of SAFE FIND activity.</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="{{ url_for('dashboard_page') }}">
+            <i class="fas fa-arrow-left me-2" aria-hidden="true"></i>Back to overview
+        </a>
+    </div>
+
+    <section class="sf-profile-identity" aria-labelledby="profile-name">
+        <div class="sf-profile-avatar" aria-hidden="true">{{ (user.username or 'U')[:1]|upper }}</div>
+        <div class="sf-profile-identity-main">
+            <div class="sf-profile-name-row">
+                <h2 id="profile-name">{{ user.username }}</h2>
+                <span class="sf-profile-role">{{ user.role|title }}</span>
+            </div>
+            <p>{{ user.email }}</p>
+            <span class="sf-profile-id">Account ID {{ user.id }}</span>
+        </div>
+        <dl class="sf-profile-account-meta">
+            <div>
+                <dt>Member since</dt>
+                <dd>{{ user.created_at or 'Not recorded' }}</dd>
+            </div>
+            <div>
+                <dt>Last sign in</dt>
+                <dd>{{ user.last_login or 'Not recorded' }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="sf-profile-section" aria-labelledby="contribution-title">
+        <div class="sf-profile-section-head">
+            <div>
+                <span class="sf-eyebrow">This account</span>
+                <h2 id="contribution-title">Your contributions</h2>
+            </div>
+            <p>Counts are linked to your account where the system records a case owner or reviewer.</p>
+        </div>
+        <div class="sf-profile-metrics sf-profile-metrics-personal">
+            <div class="sf-profile-metric">
+                <span>Cases registered by you</span>
+                <strong>{{ stats.registered_cases }}</strong>
+                <i class="fas fa-folder-plus" aria-hidden="true"></i>
+            </div>
+            <div class="sf-profile-metric">
+                <span>Reviews completed by you</span>
+                <strong>{{ stats.reviews_completed }}</strong>
+                <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+            </div>
+            <div class="sf-profile-metric">
+                <span>Alerts handled by you</span>
+                <strong>{{ stats.alerts_handled }}</strong>
+                <i class="fas fa-bell" aria-hidden="true"></i>
+            </div>
+        </div>
+    </section>
+
+    <section class="sf-profile-section" aria-labelledby="system-title">
+        <div class="sf-profile-section-head">
+            <div>
+                <span class="sf-eyebrow">SAFE FIND</span>
+                <h2 id="system-title">System snapshot</h2>
+            </div>
+            <p>Current totals across the project database.</p>
+        </div>
+        <div class="sf-profile-metrics">
+            <div class="sf-profile-metric">
+                <span>Missing-person records</span>
+                <strong>{{ stats.total_cases }}</strong>
+                <small>{{ stats.active_cases }} active</small>
+            </div>
+            <div class="sf-profile-metric">
+                <span>Detection records</span>
+                <strong>{{ stats.total_detections }}</strong>
+                <small>Images, video, and camera checks</small>
+            </div>
+            <div class="sf-profile-metric">
+                <span>Alerts awaiting review</span>
+                <strong>{{ stats.pending_alerts }}</strong>
+                <small>Pending status</small>
+            </div>
+            <div class="sf-profile-metric">
+                <span>Verified matches</span>
+                <strong>{{ stats.verified_matches }}</strong>
+                <small>Confirmed in review</small>
+            </div>
+        </div>
+    </section>
+
+    <div class="sf-profile-activity-grid">
+        <section class="sf-panel sf-profile-panel" aria-labelledby="recent-detections-title">
+            <div class="sf-profile-panel-head">
+                <div>
+                    <span class="sf-eyebrow">System activity</span>
+                    <h2 id="recent-detections-title">Recent detections</h2>
+                </div>
+                <a href="{{ url_for('detections_page') }}">Open history</a>
+            </div>
+            {% if recent_detections %}
+            <div class="table-responsive">
+                <table class="table sf-profile-table mb-0">
+                    <thead>
+                        <tr><th>Source</th><th>Case</th><th>Similarity</th><th>Review</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for detection in recent_detections %}
+                        <tr>
+                            <td>{{ detection.source_type|replace('_', ' ')|title }}</td>
+                            <td>{{ detection.person_name or 'No match recorded' }}</td>
+                            <td>{% if detection.similarity_score is not none %}{{ (detection.similarity_score * 100)|round(1) }}%{% else %}—{% endif %}</td>
+                            <td>
+                                {% if detection.verified == 1 %}
+                                    <span class="sf-profile-status sf-profile-status-resolved">Verified</span>
+                                {% elif detection.verified == 0 %}
+                                    <span class="sf-profile-status sf-profile-status-false-positive">Not a match</span>
+                                {% else %}
+                                    <span class="sf-profile-status sf-profile-status-pending">Needs review</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="sf-profile-empty">No detection records yet. Start a check from the Detection workspace.</p>
+            {% endif %}
+        </section>
+
+        <section class="sf-panel sf-profile-panel" aria-labelledby="recent-alerts-title">
+            <div class="sf-profile-panel-head">
+                <div>
+                    <span class="sf-eyebrow">Follow-up queue</span>
+                    <h2 id="recent-alerts-title">Recent alerts</h2>
+                </div>
+                <a href="{{ url_for('alerts_page') }}">Review alerts</a>
+            </div>
+            {% if recent_alerts %}
+            <div class="table-responsive">
+                <table class="table sf-profile-table mb-0">
+                    <thead>
+                        <tr><th>Case</th><th>Type</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for alert in recent_alerts %}
+                        <tr>
+                            <td>{{ alert.person_name }}</td>
+                            <td>{{ alert.alert_type|replace('_', ' ')|title }}</td>
+                            <td><span class="sf-profile-status sf-profile-status-{{ alert.status|replace('_', '-') }}">{{ alert.status|replace('_', ' ')|title }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="sf-profile-empty">No alerts have been generated yet. Potential matches appear here after a detection.</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="sf-panel sf-profile-panel sf-profile-verifications" aria-labelledby="verification-title">
+        <div class="sf-profile-panel-head">
+            <div>
+                <span class="sf-eyebrow">Your review history</span>
+                <h2 id="verification-title">Recent verification decisions</h2>
+            </div>
+            <a href="{{ url_for('detections_page') }}">View detection history</a>
+        </div>
+        {% if recent_verifications %}
+        <div class="table-responsive">
+            <table class="table sf-profile-table mb-0">
+                <thead>
+                    <tr><th>Reviewed</th><th>Case</th><th>Source</th><th>Decision</th><th>Similarity</th></tr>
+                </thead>
+                <tbody>
+                    {% for review in recent_verifications %}
+                    <tr>
+                        <td>{{ review.verified_at }}</td>
+                        <td>{{ review.person_name or 'No match recorded' }}</td>
+                        <td>{{ review.source_type|replace('_', ' ')|title }}</td>
+                        <td>
+                            {% if review.verified == 1 %}
+                                <span class="sf-profile-status sf-profile-status-resolved">Confirmed match</span>
+                            {% else %}
+                                <span class="sf-profile-status sf-profile-status-false-positive">Marked not a match</span>
+                            {% endif %}
+                        </td>
+                        <td>{% if review.similarity_score is not none %}{{ (review.similarity_score * 100)|round(1) }}%{% else %}—{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="sf-profile-empty">No verification decisions have been recorded for this account yet.</p>
+        {% endif %}
+    </section>
+
+    <section class="sf-profile-guide" aria-labelledby="project-guide-title">
+        <div class="sf-profile-guide-intro">
+            <span class="sf-eyebrow">Project guide</span>
+            <h2 id="project-guide-title">How SAFE FIND works</h2>
+            <p>Use the project tools to keep case information, checks, and follow-up connected.</p>
+        </div>
+        <div class="sf-profile-guide-links">
+            <a href="{{ url_for('persons.list_persons') }}">
+                <i class="fas fa-folder-open" aria-hidden="true"></i>
+                <span><strong>Missing-person cases</strong><small>Maintain identity and last-seen details.</small></span>
+                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            </a>
+            <a href="{{ url_for('detection.detection_index') }}">
+                <i class="fas fa-camera" aria-hidden="true"></i>
+                <span><strong>Detection</strong><small>Check an image, video, or webcam stream.</small></span>
+                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            </a>
+            <a href="{{ url_for('alerts_page') }}">
+                <i class="fas fa-bell" aria-hidden="true"></i>
+                <span><strong>Alerts and verification</strong><small>Review potential matches before resolving alerts.</small></span>
+                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <p class="sf-profile-note"><i class="fas fa-circle-info" aria-hidden="true"></i> Detection requires a configured face model. Treat potential matches as leads and confirm them through human review.</p>
+    </section>
+
+    <section class="sf-panel sf-profile-password" aria-labelledby="password-title">
+        <div class="sf-profile-panel-head">
+            <div>
+                <span class="sf-eyebrow">Security</span>
+                <h2 id="password-title">Change password</h2>
+            </div>
+        </div>
+        <form id="password-form" class="sf-profile-password-form">
+            <div>
+                <label for="current-password" class="form-label">Current password</label>
+                <input type="password" class="form-control" id="current-password" autocomplete="current-password" required>
+            </div>
+            <div>
+                <label for="new-password" class="form-label">New password</label>
+                <input type="password" class="form-control" id="new-password" autocomplete="new-password" minlength="8" required>
+                <small class="form-text">Use at least 8 characters.</small>
+            </div>
+            <button type="submit" class="btn btn-primary" id="change-password-button">Save new password</button>
+        </form>
+        <div id="password-message" class="sf-profile-password-message" role="status" aria-live="polite"></div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.getElementById('password-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = document.getElementById('change-password-button');
+    const message = document.getElementById('password-message');
+    const oldPassword = document.getElementById('current-password').value;
+    const newPassword = document.getElementById('new-password').value;
+
+    message.textContent = '';
+    button.disabled = true;
+
+    try {
+        const response = await fetch('/api/auth/change-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ old_password: oldPassword, new_password: newPassword })
+        });
+        const result = await response.json();
+
+        if (!response.ok) {
+            message.textContent = result.error || 'Password could not be changed.';
+            message.classList.add('is-error');
+            return;
+        }
+
+        form.reset();
+        message.textContent = result.message || 'Password changed successfully.';
+        message.classList.remove('is-error');
+    } catch (error) {
+        message.textContent = `Network error: ${error.message}`;
+        message.classList.add('is-error');
+    } finally {
+        button.disabled = false;
+    }
+});
+</script>
+{% endblock %}

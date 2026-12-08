@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+
+{% block title %}Detection History - {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2><i class="fas fa-clock"></i> Detection History</h2>
+    </div>
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-6">
+        <input type="text" id="search-history" class="form-control" placeholder="Search detections...">
+    </div>
+    <div class="col-md-2">
+        <select id="source-filter" class="form-select">
+            <option value="">All Sources</option>
+            <option value="webcam">Webcam</option>
+            <option value="image">Image Upload</option>
+            <option value="video">Video Upload</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select id="verified-filter" class="form-select">
+            <option value="">All Statuses</option>
+            <option value="true">Verified</option>
+            <option value="false">Not Verified</option>
+            <option value="null">Pending</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-success w-100" onclick="window.location.href='{{ url_for('history.export_history') }}'">
+            <i class="fas fa-download"></i> Export CSV
+        </button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-striped table-hover" id="history-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Source</th>
+                    <th>Person Match</th>
+                    <th>Similarity</th>
+                    <th>Verified</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+        
+        <!-- Pagination -->
+        <nav aria-label="History pagination">
+            <ul class="pagination" id="history-pagination">
+            </ul>
+        </nav>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let historyPage = 1;
+const historyPerPage = 20;
+
+async function loadHistory(page = 1, search = '', source = '', verified = '') {
+    try {
+        const params = new URLSearchParams({
+            page: page,
+            per_page: historyPerPage,
+            search: search,
+            source_type: source,
+            verified_only: verified
+        });
+        
+        const response = await fetch('/api/history/detections?' + params.toString());
+        const data = await response.json();
+        
+        const tbody = document.querySelector('#history-table tbody');
+        tbody.innerHTML = '';
+        
+        data.detections.forEach(det => {
+            const row = tbody.insertRow();
+            row.innerHTML = `
+                <td>${new Date(det.created_at).toLocaleString()}</td>
+                <td>${det.source_type}</td>
+                <td>${det.matched_person_name || '-'}</td>
+                <td>${det.similarity_score ? ((det.similarity_score * 100).toFixed(2) + '%') : '-'}</td>
+                <td>
+                    ${det.verified === 1 ? '<span class="badge bg-success">Yes</span>' : 
+                      det.verified === 0 ? '<span class="badge bg-danger">No</span>' : 
+                      '<span class="badge bg-warning">No</span>'}
+                </td>
+                <td>
+                    <a href="{{ url_for('history_detail', detection_id=0) }}" class="btn btn-sm btn-outline-primary">View</a>
+                </td>
+            `;
+            // Update detection links
+            row.querySelectorAll('a').forEach(a => {
+                a.href = a.href.replace('detection_id=0', 'detection_id=' + det.id);
+            });
+        });
+        
+        // Update pagination
+        const pagination = document.getElementById('history-pagination');
+        pagination.innerHTML = '';
+        
+        const totalPages = Math.ceil(data.total / historyPerPage);
+        if (totalPages > 1) {
+            for (let i = 1; i <= totalPages; i++) {
+                const li = document.createElement('li');
+                li.className = `page-item ${i === page ? 'active' : ''}`;
+                li.innerHTML = `<a class="page-link" href="#" onclick="loadHistory(${i})">${i}</a>`;
+                pagination.appendChild(li);
+            }
+        }
+        
+    } catch (error) {
+        console.error('Error loading history:', error);
+    }
+}
+
+document.getElementById('search-history').addEventListener('input', function(e) {
+    historyPage = 1;
+    loadHistory(historyPage, e.target.value, 
+               document.getElementById('source-filter').value,
+               document.getElementById('verified-filter').value);
+});
+
+document.getElementById('source-filter').addEventListener('change', function() {
+    historyPage = 1;
+    loadHistory(historyPage, document.getElementById('search-history').value,
+               this.value,
+               document.getElementById('verified-filter').value);
+});
+
+document.getElementById('verified-filter').addEventListener('change', function() {
+    historyPage = 1;
+    loadHistory(historyPage, document.getElementById('search-history').value,
+               document.getElementById('source-filter').value,
+               this.value);
+});
+
+// Load history on page load
+document.addEventListener('DOMContentLoaded', () => {
+    loadHistory();
+});
+</script>
+{% endblock %}

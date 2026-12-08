@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Login - SAFE FIND{% endblock %}
+
+{% block content %}
+<div class="sf-auth-layout">
+    <section class="sf-auth-scene" aria-label="SAFE FIND case signal illustration">
+        <div class="sf-auth-scene-copy">
+            <span class="sf-auth-kicker"><span></span> CASEWORK SYSTEM</span>
+            <h1>A clearer line<br>of sight.</h1>
+            <p>Bring case details and emerging leads into one considered view.</p>
+        </div>
+        <div class="sf-auth-orb-stage" aria-hidden="true">
+            <div class="sf-auth-orb">
+                <span class="sf-auth-orb-ring sf-auth-orb-ring-one"></span>
+                <span class="sf-auth-orb-ring sf-auth-orb-ring-two"></span>
+                <span class="sf-auth-orb-ring sf-auth-orb-ring-three"></span>
+                <span class="sf-auth-orb-core"><i class="fas fa-location-crosshairs"></i></span>
+                <span class="sf-auth-orb-dot sf-auth-orb-dot-one"></span>
+                <span class="sf-auth-orb-dot sf-auth-orb-dot-two"></span>
+                <span class="sf-auth-orb-dot sf-auth-orb-dot-three"></span>
+            </div>
+            <div class="sf-auth-orb-base"></div>
+        </div>
+        <div class="sf-auth-scene-foot"><span>LIVE CASE SIGNAL</span><span class="sf-auth-signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+    </section>
+
+    <section class="sf-auth-card" aria-labelledby="auth-title">
+        <div class="sf-auth-card-heading">
+            <span class="sf-auth-card-mark"><i class="fas fa-arrow-right-to-bracket"></i></span>
+            <span class="sf-auth-kicker">WELCOME BACK</span>
+            <h2 id="auth-title">Sign in</h2>
+            <p>Continue to your casework workspace.</p>
+        </div>
+        <form id="loginForm" class="sf-auth-form">
+            <div class="mb-3">
+                <label for="username" class="form-label">Username</label>
+                <input type="text" class="form-control" id="username" name="username" autocomplete="username" required>
+            </div>
+            <div class="mb-4">
+                <label for="password" class="form-label">Password</label>
+                <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
+            </div>
+            <div class="d-grid">
+                <button type="submit" class="btn btn-primary sf-auth-button" id="loginBtn">
+                    <span>Sign in</span><i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </form>
+        <p class="sf-auth-switch">New to SAFE FIND? <a href="{{ url_for('register_page') }}">Create an account</a></p>
+        <div class="sf-auth-secure"><i class="fas fa-shield-halved" aria-hidden="true"></i><span>Your casework stays in the local system</span></div>
+    </section>
+</div>
+
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    const formData = new FormData(e.target);
+    const data = Object.fromEntries(formData);
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span>Signing in...</span>';
+
+    try {
+        const response = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await response.json();
+
+        if (response.ok) {
+            window.location.href = '/dashboard';
+        } else {
+            alert(result.error || 'Login failed');
+        }
+    } catch (err) {
+        alert('Network error: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Sign in</span><i class="fas fa-arrow-right" aria-hidden="true"></i>';
+    }
+});
+</script>
+{% endblock %}
+
+{% block scripts_extra %}
+<script src="{{ url_for('static', filename='js/auth-motion.js') }}" defer></script>
+{% endblock %}

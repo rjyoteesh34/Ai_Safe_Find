@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+
+{% block title %}Reports - {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2><i class="fas fa-chart-pie"></i> Reports & Monitoring</h2>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Quick Links</h5>
+            </div>
+            <div class="card-body">
+                <a href="{{ url_for('reports.performance') }}" class="btn btn-outline-primary btn-sm w-100 mb-2">
+                    <i class="fas fa-bolt"></i> Performance Metrics
+                </a>
+                <a href="{{ url_for('reports.export') }}" class="btn btn-outline-success btn-sm w-100 mb-2">
+                    <i class="fas fa-download"></i> Export CSV
+                </a>
+                <button class="btn btn-outline-info btn-sm w-100" onclick="refreshDashboard()">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-9">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">System Health</h5>
+            </div>
+            <div class="card-body">
+                <div id="health-stats" class="row">
+                    <div class="col text-center">
+                        <p class="display-4" id="health-db">Loading...</p>
+                        <p class="mb-0">Database Size</p>
+                    </div>
+                    <div class="col text-center">
+                        <p class="display-4" id="health-disk">Loading...</p>
+                        <p class="mb-0">Free Disk</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Detections Over Time (30 Days)</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="detections-chart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Detections by Source</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="source-chart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Match Accuracy</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="accuracy-chart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let detectionsChart = null;
+let sourceChart = null;
+let accuracyChart = null;
+
+async function refreshDashboard() {
+    try {
+        // Load health stats
+        const healthResponse = await fetch('/api/reports/health');
+        const health = await healthResponse.json();
+        
+        document.getElementById('health-db').textContent = (health.database_size_mb || 0) + ' MB';
+        document.getElementById('health-disk').textContent = (health.disk_free_gb || 0) + ' GB';
+        
+        // Load detection trend
+        const trendResponse = await fetch('/api/reports/detections?days=30');
+        const trendData = await trendResponse.json();
+        
+        const labels = trendData.daily.map(d => d.day);
+        const counts = trendData.daily.map(d => d.count);
+        
+        if (detectionsChart) detectionsChart.destroy();
+        detectionsChart = new Chart(document.getElementById('detections-chart'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Detections',
+                    data: counts,
+                    borderColor: '#0d6efd',
+                    backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+        
+        // Load source breakdown
+        const sourceResponse = await fetch('/api/reports/detections?days=30');
+        const sourceData = await sourceResponse.json();
+        
+        const sourceLabels = Object.keys(sourceData.by_source || {});
+        const sourceCounts = Object.values(sourceData.by_source || {});
+        
+        if (sourceChart) sourceChart.destroy();
+        sourceChart = new Chart(document.getElementById('source-chart'), {
+            type: 'doughnut',
+            data: {
+                labels: sourceLabels.length ? sourceLabels : ['No Data'],
+                datasets: [{
+                    data: sourceCounts.length ? sourceCounts : [1],
+                    backgroundColor: ['#0d6efd', '#20c997', '#ffc107', '#dc3545']
+                }]
+            },
+            options: { responsive: true }
+        });
+        
+        // Load accuracy metrics
+        const accuracyResponse = await fetch('/api/reports/performance?days=30');
+        const accuracy = await accuracyResponse.json();
+        
+        if (accuracyChart) accuracyChart.destroy();
+        accuracyChart = new Chart(document.getElementById('accuracy-chart'), {
+            type: 'bar',
+            data: {
+                labels: ['Precision', 'Recall', 'F1 Score', 'Accuracy'],
+                datasets: [{
+                    label: 'Metrics',
+                    data: [
+                        accuracy.precision * 100,
+                        accuracy.recall * 100,
+                        accuracy.f1_score * 100,
+                        accuracy.accuracy * 100
+                    ],
+                    backgroundColor: ['#28a745', '#17a2b8', '#6f42c1', '#ffc107']
+                }]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true, max: 100 } } }
+        });
+        
+    } catch (error) {
+        console.error('Error loading dashboard:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', refreshDashboard);
+</script>
+{% endblock %}

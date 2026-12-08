@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block title %}Alerts - SAFE FIND{% endblock %}
+{% block page_context %}Alerts{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">Follow-up queue</span>
+        <h1>Match alerts</h1>
+        <p>Review potential matches and record the next action for each alert.</p>
+    </div>
+    <button class="btn btn-outline-primary" type="button" id="refresh-alerts">
+        <i class="fas fa-rotate me-2"></i>Refresh
+    </button>
+</header>
+
+<div class="sf-toolbar">
+    <input id="alert-search" class="form-control" type="search" placeholder="Search person or alert note" aria-label="Search alerts">
+    <select id="alert-status" class="form-select" aria-label="Filter by alert status">
+        <option value="">All statuses</option>
+        <option value="pending">Pending</option>
+        <option value="acknowledged">Acknowledged</option>
+        <option value="resolved">Resolved</option>
+        <option value="false_positive">False positive</option>
+    </select>
+</div>
+
+<div class="sf-table-wrap">
+    <table class="table table-hover" id="alerts-table">
+        <thead>
+            <tr><th>Person</th><th>Detected</th><th>Similarity</th><th>Source</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="alert-rows"><tr><td colspan="6" class="sf-empty-state">Loading alerts…</td></tr></tbody>
+    </table>
+</div>
+<nav class="mt-3" aria-label="Alert pagination"><ul class="pagination" id="alert-pagination"></ul></nav>
+<div id="alerts-error" class="sf-error-state" role="status" hidden></div>
+
+<div class="modal fade" id="alert-modal" tabindex="-1" aria-labelledby="alert-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="alert-modal-title">Alert details</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="alert-modal-body"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let alertPage = 1;
+const alertPageSize = 20;
+const alertDetailUrl = "{{ url_for('alerts.get_alert', alert_id=0) }}";
+
+function alertStatusClass(status) {
+    return {
+        pending: 'text-bg-warning',
+        acknowledged: 'text-bg-info',
+        resolved: 'text-bg-success',
+        false_positive: 'text-bg-secondary'
+    }[status] || 'text-bg-secondary';
+}
+
+async function loadAlerts(page = 1) {
+    alertPage = page;
+    const errorBox = document.getElementById('alerts-error');
+    errorBox.hidden = true;
+    const params = new URLSearchParams({
+        page,
+        per_page: alertPageSize,
+        search: document.getElementById('alert-search').value,
+        status: document.getElementById('alert-status').value
+    });
+
+    try {
+        const response = await fetch(`{{ url_for('alerts.list_alerts') }}?${params}`);
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        const tbody = document.getElementById('alert-rows');
+        tbody.replaceChildren();
+
+        if (!data.alerts.length) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 6;
+            cell.className = 'sf-empty-cell';
+            const filtered = Boolean(params.get('search') || params.get('status'));
+            const panel = document.createElement('div');
+            panel.className = 'sf-empty-guidance';
+            const icon = document.createElement('span');
+            icon.className = 'sf-empty-guidance__icon';
+            const iconElement = document.createElement('i');
+            iconElement.className = `fas ${filtered ? 'fa-filter-circle-xmark' : 'fa-bell-slash'}`;
+            icon.appendChild(iconElement);
+            const content = document.createElement('div');
+            const title = document.createElement('h3');
+            title.textContent = filtered ? 'No alerts match these filters' : 'No match alerts yet';
+            const description = document.createElement('p');
+            description.textContent = filtered
+                ? 'Try another search or clear the filters to see all alerts.'
+                : 'Alerts are created when a processed image or video produces a possible match. There is nothing waiting for review yet.';
+            content.append(title, description);
+            const actions = document.createElement('div');
+            actions.className = 'sf-empty-guidance__actions';
+            if (filtered) {
+                const clearButton = document.createElement('button');
+                clearButton.className = 'btn btn-sm btn-outline-secondary';
+                clearButton.type = 'button';
+                clearButton.textContent = 'Clear filters';
+                clearButton.addEventListener('click', () => {
+                    document.getElementById('alert-search').value = '';
+                    document.getElementById('alert-status').value = '';
+                    loadAlerts(1);
+                });
+                actions.appendChild(clearButton);
+            }
+            const detectionLink = document.createElement('a');
+            detectionLink.className = 'btn btn-sm btn-primary';
+            detectionLink.href = "{{ url_for('detection.detection_index') }}";
+            detectionLink.textContent = 'Open detection';
+            actions.appendChild(detectionLink);
+            content.appendChild(actions);
+            panel.append(icon, content);
+            cell.appendChild(panel);
+        }
+
+        data.alerts.forEach(alert => {
+            const row = tbody.insertRow();
+            const personCell = row.insertCell();
+            const personLink = document.createElement('a');
+            personLink.href = `/persons/${alert.missing_person_id}`;
+            personLink.textContent = alert.person_name || 'Unknown person';
+            personCell.appendChild(personLink);
+            [
+                alert.created_at ? new Date(alert.created_at).toLocaleString() : '—',
+                alert.similarity_score == null ? '—' : `${(alert.similarity_score * 100).toFixed(1)}%`,
+                alert.source_type || '—'
+            ].forEach(value => row.insertCell().textContent = value);
+
+            const statusCell = row.insertCell();
+            const status = document.createElement('span');
+            status.className = `badge ${alertStatusClass(alert.status)}`;
+            status.textContent = (alert.status || 'unknown').replace('_', ' ');
+            statusCell.appendChild(status);
+
+            const actions = row.insertCell();
+            actions.className = 'text-nowrap';
+            const viewButton = document.createElement('button');
+            viewButton.className = 'btn btn-sm btn-outline-primary me-1';
+            viewButton.type = 'button';
+            viewButton.textContent = 'View';
+            viewButton.addEventListener('click', () => showAlert(alert.id));
+            actions.appendChild(viewButton);
+
+            if (alert.status === 'pending') {
+                actions.appendChild(makeAlertAction(alert.id, 'Acknowledge', 'acknowledge'));
+            }
+            if (['pending', 'acknowledged'].includes(alert.status)) {
+                actions.appendChild(makeAlertAction(alert.id, 'Resolve', 'resolve'));
+                actions.appendChild(makeAlertAction(alert.id, 'False positive', 'false_positive'));
+            }
+        });
+
+        const pagination = document.getElementById('alert-pagination');
+        pagination.replaceChildren();
+        for (let pageNumber = 1; pageNumber <= data.total_pages; pageNumber++) {
+            const item = document.createElement('li');
+            item.className = `page-item ${pageNumber === data.page ? 'active' : ''}`;
+            const button = document.createElement('button');
+            button.className = 'page-link';
+            button.type = 'button';
+            button.textContent = pageNumber;
+            button.addEventListener('click', () => loadAlerts(pageNumber));
+            item.appendChild(button);
+            pagination.appendChild(item);
+        }
+    } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = `Alerts could not be loaded: ${error.message}`;
+    }
+}
+
+function makeAlertAction(id, label, action) {
+    const button = document.createElement('button');
+    button.className = 'btn btn-sm btn-outline-secondary me-1';
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', () => updateAlert(id, action));
+    return button;
+}
+
+async function updateAlert(id, action) {
+    const url = action === 'acknowledge'
+        ? `/api/alerts/${id}/acknowledge`
+        : `/api/alerts/${id}/resolve`;
+    const body = action === 'false_positive' ? { resolution: 'false_positive' } : { resolution: 'resolved' };
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: action === 'acknowledge' ? undefined : JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+        await loadAlerts(alertPage);
+    } catch (error) {
+        const errorBox = document.getElementById('alerts-error');
+        errorBox.hidden = false;
+        errorBox.textContent = `Alert could not be updated: ${error.message}`;
+    }
+}
+
+async function showAlert(id) {
+    const body = document.getElementById('alert-modal-body');
+    body.textContent = 'Loading alert…';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('alert-modal')).show();
+    try {
+        const response = await fetch(alertDetailUrl.replace(/0$/, String(id)));
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const alert = await response.json();
+        body.replaceChildren();
+        [
+            ['Person', alert.person_name || 'Unknown'],
+            ['Age', alert.age ?? 'Unknown'],
+            ['Last seen', alert.last_seen_location || 'Not provided'],
+            ['Detection source', alert.source_type || 'Unknown'],
+            ['Status', alert.status || 'Unknown'],
+            ['Message', alert.message || 'No additional notes']
+        ].forEach(([label, value]) => {
+            const row = document.createElement('p');
+            const strong = document.createElement('strong');
+            strong.textContent = `${label}: `;
+            row.append(strong, document.createTextNode(value));
+            body.appendChild(row);
+        });
+    } catch (error) {
+        body.textContent = `Alert could not be loaded: ${error.message}`;
+    }
+}
+
+document.getElementById('alert-search').addEventListener('input', () => loadAlerts(1));
+document.getElementById('alert-status').addEventListener('change', () => loadAlerts(1));
+document.getElementById('refresh-alerts').addEventListener('click', () => loadAlerts(alertPage));
+loadAlerts();
+</script>
+{% endblock %}

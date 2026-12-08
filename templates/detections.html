@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+
+{% block title %}Detection history - SAFE FIND{% endblock %}
+{% block page_context %}History{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">Evidence log</span>
+        <h1>Detection history</h1>
+        <p>Review what was processed, when it happened, and whether a match was verified.</p>
+    </div>
+    <a class="btn btn-outline-primary" href="{{ url_for('history.export_history', days=30) }}">
+        <i class="fas fa-download me-2"></i>Export last 30 days
+    </a>
+</header>
+
+<div class="sf-toolbar">
+    <input id="history-search" class="form-control" type="search" placeholder="Search person or source" aria-label="Search detection history">
+    <select id="source-filter" class="form-select" aria-label="Filter by source">
+        <option value="">All sources</option>
+        <option value="webcam">Webcam</option>
+        <option value="image">Image</option>
+        <option value="video">Video</option>
+    </select>
+    <select id="verified-filter" class="form-select" aria-label="Filter by review status">
+        <option value="">All review statuses</option>
+        <option value="verified">Verified</option>
+        <option value="not-verified">Not a match</option>
+        <option value="pending">Needs review</option>
+    </select>
+</div>
+
+<div class="sf-table-wrap">
+    <table class="table table-hover" id="history-table">
+        <thead>
+            <tr><th>Date and time</th><th>Source</th><th>Person match</th><th>Similarity</th><th>Review status</th><th>Details</th></tr>
+        </thead>
+        <tbody id="history-rows"><tr><td colspan="6" class="sf-empty-state">Loading history…</td></tr></tbody>
+    </table>
+</div>
+<nav class="mt-3" aria-label="History pagination"><ul class="pagination" id="history-pagination"></ul></nav>
+<div id="history-error" class="sf-error-state" role="status" hidden></div>
+
+<div class="modal fade" id="detection-modal" tabindex="-1" aria-labelledby="detection-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="detection-modal-title">Detection record</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="detection-modal-body"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let historyPage = 1;
+const historyPerPage = 20;
+const detectionUrlTemplate = "{{ url_for('history.get_detection', detection_id=0) }}";
+
+async function loadHistory(page = 1) {
+    const errorBox = document.getElementById('history-error');
+    errorBox.hidden = true;
+    historyPage = page;
+    const params = new URLSearchParams({
+        page,
+        per_page: historyPerPage,
+        search: document.getElementById('history-search').value,
+        source_type: document.getElementById('source-filter').value,
+        verified: document.getElementById('verified-filter').value
+    });
+
+    try {
+        const response = await fetch(`{{ url_for('history.list_detections') }}?${params}`);
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        const tbody = document.getElementById('history-rows');
+        tbody.replaceChildren();
+
+        if (!data.detections.length) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 6;
+            cell.className = 'sf-empty-cell';
+            const filtered = Boolean(
+                params.get('search') ||
+                params.get('source_type') ||
+                params.get('verified')
+            );
+            const panel = document.createElement('div');
+            panel.className = 'sf-empty-guidance';
+            const icon = document.createElement('span');
+            icon.className = 'sf-empty-guidance__icon';
+            const iconElement = document.createElement('i');
+            iconElement.className = `fas ${filtered ? 'fa-filter-circle-xmark' : 'fa-clock-rotate-left'}`;
+            icon.appendChild(iconElement);
+            const content = document.createElement('div');
+            const title = document.createElement('h3');
+            title.textContent = filtered ? 'No records match these filters' : 'No checks recorded yet';
+            const description = document.createElement('p');
+            description.textContent = filtered
+                ? 'Change or clear the filters to search the full detection history.'
+                : 'After you process an image, video, or webcam frame, the result and review status will be recorded here.';
+            content.append(title, description);
+            const actions = document.createElement('div');
+            actions.className = 'sf-empty-guidance__actions';
+            if (filtered) {
+                const clearButton = document.createElement('button');
+                clearButton.className = 'btn btn-sm btn-outline-secondary';
+                clearButton.type = 'button';
+                clearButton.textContent = 'Clear filters';
+                clearButton.addEventListener('click', () => {
+                    document.getElementById('history-search').value = '';
+                    document.getElementById('source-filter').value = '';
+                    document.getElementById('verified-filter').value = '';
+                    loadHistory(1);
+                });
+                actions.appendChild(clearButton);
+            }
+            const detectionLink = document.createElement('a');
+            detectionLink.className = 'btn btn-sm btn-primary';
+            detectionLink.href = "{{ url_for('detection.detection_index') }}";
+            detectionLink.textContent = 'Start a check';
+            actions.appendChild(detectionLink);
+            content.appendChild(actions);
+            panel.append(icon, content);
+            cell.appendChild(panel);
+        }
+
+        data.detections.forEach(detection => {
+            const row = tbody.insertRow();
+            [
+                detection.created_at ? new Date(detection.created_at).toLocaleString() : '—',
+                detection.source_type || '—',
+                detection.matched_person_name || 'No match',
+                detection.similarity_score == null ? '—' : `${(detection.similarity_score * 100).toFixed(1)}%`,
+                detection.verified === 1 ? 'Verified' : detection.verified === 0 ? 'Not a match' : 'Needs review'
+            ].forEach(value => row.insertCell().textContent = value);
+            const actionCell = row.insertCell();
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm btn-outline-primary';
+            button.textContent = 'View';
+            button.addEventListener('click', () => showDetection(detection.id));
+            actionCell.appendChild(button);
+        });
+
+        const pagination = document.getElementById('history-pagination');
+        pagination.replaceChildren();
+        for (let pageNumber = 1; pageNumber <= data.total_pages; pageNumber++) {
+            const item = document.createElement('li');
+            item.className = `page-item ${pageNumber === data.page ? 'active' : ''}`;
+            const button = document.createElement('button');
+            button.className = 'page-link';
+            button.type = 'button';
+            button.textContent = pageNumber;
+            button.addEventListener('click', () => loadHistory(pageNumber));
+            item.appendChild(button);
+            pagination.appendChild(item);
+        }
+    } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = `History could not be loaded: ${error.message}`;
+    }
+}
+
+async function showDetection(id) {
+    const body = document.getElementById('detection-modal-body');
+    body.textContent = 'Loading record…';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('detection-modal')).show();
+    try {
+        const url = detectionUrlTemplate.replace(/0$/, String(id));
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const item = await response.json();
+        body.replaceChildren();
+        const details = [
+            ['Record', `#${item.id}`],
+            ['Captured', item.created_at || '—'],
+            ['Source', item.source_type || '—'],
+            ['Matched person', item.matched_person_name || 'No match'],
+            ['Similarity', item.similarity_score == null ? '—' : `${(item.similarity_score * 100).toFixed(1)}%`],
+            ['Review', item.verified === 1 ? 'Verified' : item.verified === 0 ? 'Not a match' : 'Needs review']
+        ];
+        const list = document.createElement('dl');
+        list.className = 'row mb-0';
+        details.forEach(([label, value]) => {
+            const term = document.createElement('dt');
+            term.className = 'col-5';
+            term.textContent = label;
+            const description = document.createElement('dd');
+            description.className = 'col-7';
+            description.textContent = value;
+            list.append(term, description);
+        });
+        body.appendChild(list);
+    } catch (error) {
+        body.textContent = `Record could not be loaded: ${error.message}`;
+    }
+}
+
+document.getElementById('history-search').addEventListener('input', () => loadHistory(1));
+document.getElementById('source-filter').addEventListener('change', () => loadHistory(1));
+document.getElementById('verified-filter').addEventListener('change', () => loadHistory(1));
+loadHistory();
+</script>
+{% endblock %}

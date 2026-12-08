@@ -1,0 +1,150 @@
+{% extends 'base.html' %}
+
+{% block title %}Alert #{{ alert.id }} - {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2><i class="fas fa-bell"></i> Alert #{{ alert.id }}</h2>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Matched Person</h5>
+            </div>
+            <div class="card-body text-center">
+                {% if alert.person_photo %}
+                <img src="{{ url_for('static', filename=alert.person_photo) }}" class="img-fluid rounded" alt="Photo" style="max-height: 250px;">
+                {% else %}
+                <div class="bg-light rounded" style="height: 200px; display: flex; align-items: center; justify-content: center;">
+                    <i class="fas fa-user fa-3x text-muted"></i>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Alert Details</h5>
+            </div>
+            <div class="card-body">
+                <dl class="row">
+                    <dt class="col-sm-4">Name</dt>
+                    <dd class="col-sm-8">{{ alert.person_name or 'Unknown' }}</dd>
+                    
+                    <dt class="col-sm-4">Similarity</dt>
+                    <dd class="col-sm-8">
+                        {% if alert.similarity_score %}
+                        <strong>{{ (alert.similarity_score * 100) | round(2) }}%</strong>
+                        {% else %}
+                        N/A
+                        {% endif %}
+                    </dd>
+                    
+                    <dt class="col-sm-4">Status</dt>
+                    <dd class="col-sm-8">
+                        <span class="badge bg-${'warning' if alert.status == 'pending' else 'info' if alert.status == 'acknowledged' else 'success' if alert.status == 'resolved' else 'danger'}">
+                            {{ alert.status.replace('_', ' ').title() }}
+                        </span>
+                    </dd>
+                    
+                    <dt class="col-sm-4">Detection Source</dt>
+                    <dd class="col-sm-8">{{ alert.source_type or 'Unknown' }}</dd>
+                    
+                    <dt class="col-sm-4">C|◊|Caught</dt>
+                    <dd class="col-sm-8">{{ new Date(alert.created_at).toLocaleString() }}</dd>
+                </dl>
+                
+                {% if alert.status == 'pending' %}
+                <hr>
+                <h5>Take Action</h5>
+                <div class="d-grid gap-2">
+                    <button class="btn btn-success" onclick="acknowledgeAlert({{ alert.id }})">
+                        <i class="fas fa-check"></i> Acknowledge
+                    </button>
+                    <button class="btn btn-primary" onclick="resolveAlert({{ alert.id }})">
+                        <i class="fas fa-check-circle"></i> Resolve Match
+                    </button>
+                    <button class="btn btn-danger" onclick="markFalsePositive({{ alert.id }})">
+                        <i class="fas fa-ban"></i> Mark False Positive
+                    </button>
+                </div>
+                {% else %}
+                <hr>
+                <h5>Alert Resolved</h5>
+                <p class="text-muted">Actions have been taken on this alert.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col">
+        <a href="{{ url_for('alerts_list') }}" class="btn btn-outline-primary">
+            <i class="fas fa-arrow-left"></i> Back to Alerts
+        </a>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+async function acknowledgeAlert(alertId) {
+    try {
+        const response = await fetch('/api/alerts/' + alertId + '/acknowledge', {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            alert('Alert acknowledged');
+            window.location.reload();
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
+async function resolveAlert(alertId) {
+    try {
+        const response = await fetch('/api/alerts/' + alertId + '/resolve', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({resolution: 'resolved'})
+        });
+        
+        if (response.ok) {
+            alert('Alert resolved');
+            window.location.reload();
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
+async function markFalsePositive(alertId) {
+    if (!confirm('Mark this alert as a false positive?')) return;
+    
+    try {
+        const response = await fetch('/api/alerts/' + alertId + '/resolve', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({resolution: 'false_positive'})
+        });
+        
+        if (response.ok) {
+            alert('Alert marked as false positive');
+            window.location.reload();
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+</script>
+{% endblock %}

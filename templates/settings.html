@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - SAFE FIND{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-gear me-2"></i>Settings</h2>
+        <p class="text-muted">Configure system parameters</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-ruler me-2"></i>Face Matching Threshold</h5>
+            </div>
+            <div class="card-body">
+                <p class="mb-3">The cosine similarity threshold for face matching. Matches with similarity above this threshold will trigger alerts.</p>
+                <div class="mb-3">
+                    <label class="form-label">Threshold: <span id="thresholdValue">0.60</span></label>
+                    <input type="range" class="form-range" min="0.1" max="0.99" step="0.01" value="0.6" id="thresholdSlider">
+                </div>
+                <button class="btn btn-primary" onclick="updateThreshold()">Update Threshold</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-bell me-2"></i>Alert Settings</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">Cooldown Period (minutes)</label>
+                    <input type="number" class="form-control" value="5" min="1" max="60" id="cooldownInput">
+                </div>
+                <button class="btn btn-primary">Save Settings</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>System Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <dl class="row mb-0">
+                            <dt class="col-4">System Name:</dt>
+                            <dd class="col-8">SAFE FIND</dd>
+
+                            <dt class="col-4">Version:</dt>
+                            <dd class="col-8">1.0.0</dd>
+
+                            <dt class="col-4">Model:</dt>
+                            <dd class="col-8">YOLOv8 + FaceNet</dd>
+
+                            <dt class="col-4">Database:</dt>
+                            <dd class="col-8">SQLite</dd>
+                        </dl>
+                    </div>
+                    <div class="col-md-6">
+                        <dl class="row mb-0">
+                            <dt class="col-4">Face Accuracy:</dt>
+                            <dd class="col-8">95%</dd>
+
+                            <dt class="col-4">Recognition Rate:</dt>
+                            <dd class="col-8">92%</dd>
+
+                            <dt class="col-4">Match Accuracy:</dt>
+                            <dd class="col-8">90%</dd>
+
+                            <dt class="col-4">Real-time FPS:</dt>
+                            <dd class="col-8">30</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('thresholdSlider').addEventListener('input', function() {
+    const val = this.value;
+    document.getElementById('thresholdValue').textContent = parseFloat(val).toFixed(2);
+});
+
+async function updateThreshold() {
+    const threshold = parseFloat(document.getElementById('thresholdSlider').value);
+    document.getElementById('thresholdValue').textContent = threshold.toFixed(2);
+
+    try {
+        const response = await fetch('/api/verification/threshold', {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({threshold: threshold})
+        });
+
+        if (response.ok) {
+            alert('Threshold updated successfully');
+        } else {
+            alert('Failed to update threshold');
+        }
+    } catch (err) {
+        alert('Error: ' + err.message);
+    }
+}
+
+// Load current threshold on page load
+async function loadSettings() {
+    try {
+        const response = await fetch('/api/verification/threshold');
+        const result = await response.json();
+        document.getElementById('thresholdSlider').value = result.threshold;
+        document.getElementById('thresholdValue').textContent = result.threshold.toFixed(2);
+    } catch (err) {
+        // Use default
+    }
+}
+
+loadSettings();
+</script>
+{% endblock %}

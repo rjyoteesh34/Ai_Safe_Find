@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+
+{% block title %}Detection #{{ detection.id }} - {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2><i class="fas fa-clock"></i> Detection #{{ detection.id }}</h2>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Detection Details</h5>
+            </div>
+            <div class="card-body">
+                {% if detection.source_path and detection.source_type != 'webcam' %}
+                <img src="{{ url_for('static', filename=detection.source_path) }}" class="img-fluid rounded" alt="Detection image">
+                {% elif detection.photo_path %}
+                <img src="{{ url_for('static', filename=detection.photo_path) }}" class="img-fluid rounded" alt="Person photo">
+                {% else %}
+                <div class="bg-light rounded" style="height: 200px; display: flex; align-items: center; justify-content: center;">
+                    <i class="fas fa-image fa-3x text-muted"></i>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Match Information</h5>
+            </div>
+            <div class="card-body">
+                {% if detection.matched_person_name %}
+                <dl class="row">
+                    <dt class="col-sm-4">Match Found</dt>
+                    <dd class="col-sm-8">
+                        <span class="badge bg-success">YES</span>
+                        <strong>{{ detection.matched_person_name }}</strong>
+                    </dd>
+                    
+                    <dt class="col-sm-4">Similarity</dt>
+                    <dd class="col-sm-8">{{ (detection.similarity_score * 100) | round(2) }}%</dd>
+                    
+                    <dt class="col-sm-4">Confidence</dt>
+                    <dd class="col-sm-8">{{ (detection.confidence_score * 100) | round(2) }}%</dd>
+                    
+                    <dt class="col-sm-4">Source</dt>
+                    <dd class="col-sm-8">{{ detection.source_type }}</dd>
+                    
+                    <dt class="col-sm-4">Detected At</dt>
+                    <dd class="col-sm-8">{{ new Date(detection.created_at).toLocaleString() }}</dd>
+                    
+                    <dt class="col-sm-4">Verified</dt>
+                    <dd class="col-sm-8">
+                        {% if detection.verified == 1 %}
+                        <span class="badge bg-success">Yes</span>
+                        {% elif detection.verified == 0 %}
+                        <span class="badge bg-danger">No</span>
+                        {% else %}
+                        <span class="badge bg-warning">No</span>
+                        {% endif %}
+                    </dd>
+                </dl>
+                
+                {% if detection.verified is none %}
+                <hr>
+                <h5>Verification</h5>
+                <div class="d-grid gap-2">
+                    <button class="btn btn-success" onclick="verifyMatch(true)">
+                        <i class="fas fa-check"></i> Confirm Match
+                    </button>
+                    <button class="btn btn-danger" onclick="verifyMatch(false)">
+                        <i class="fas fa-ban"></i> False Positive
+                    </button>
+                </div>
+                {% else %}
+                <hr>
+                <p class="text-muted">Already verified.</p>
+                {% endif %}
+                
+                {% if detection.matched_person_name and detection.matched_person_id %}
+                <a href="/person/{{ detection.matched_person_id }}" class="btn btn-outline-primary btn-sm">
+                    <i class="fas fa-user"></i> View Person
+                </a>
+                {% endif %}
+                
+                {% else %}
+                <dl class="row">
+                    <dt class="col-sm-4">Match</dt>
+                    <dd class="col-sm-8"><span class="text-muted">No match found</span></dd>
+                    
+                    <dt class="col-sm-4">Source</dt>
+                    <dd class="col-sm-8">{{ detection.source_type }}</dd>
+                    
+                    <dt class="col-sm-4">Confidence</dt>
+                    <dd class="col-sm-8">{{ (detection.confidence_score * 100) | round(2) }}%</dd>
+                </dl>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col">
+        <a href="{{ url_for('history_list') }}" class="btn btn-outline-primary">
+            <i class="fas fa-arrow-left"></i> Back to History
+        </a>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+async function verifyMatch(isCorrect) {
+    if (!confirm(isCorrect ? 'Confirm this is a correct match?' : 'Mark this detection as a false positive?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/verification/verify', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                detection_id: {{ detection.id }},
+                is_correct: isCorrect
+            })
+        });
+        
+        if (response.ok) {
+            alert('Verification recorded');
+            window.location.reload();
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+</script>
+{% endblock %}

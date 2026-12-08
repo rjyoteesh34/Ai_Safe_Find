@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+
+{% block title %}Missing Persons - {{ APP_NAME }}{% endblock %}
+{% block page_context %}Missing persons{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">Case register</span>
+        <h1>Missing persons</h1>
+        <p>Review case details and keep each record current.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('persons.new_person') }}"><i class="fas fa-plus me-2"></i>Register a person</a>
+</header>
+
+<div class="sf-toolbar">
+    <input type="search" id="search-input" class="form-control" placeholder="Search name or description" aria-label="Search cases">
+    <select id="status-filter" class="form-select" aria-label="Filter by case status">
+        <option value="">All statuses</option>
+        <option value="active">Active</option>
+        <option value="archived">Archived</option>
+    </select>
+</div>
+
+<div class="sf-table-wrap">
+        <table class="table table-hover" id="persons-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Age</th>
+                    <th>Gender</th>
+                    <th>Last Seen</th>
+                    <th>Registered</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+</div>
+<nav class="mt-3" aria-label="Persons pagination"><ul class="pagination" id="pagination"></ul></nav>
+<div id="persons-error" class="sf-error-state" role="status" hidden></div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+let currentPage = 1;
+const perPage = 20;
+const personDetailUrl = "{{ url_for('persons.person_detail', person_id=0) }}";
+const personEditUrl = "{{ url_for('persons.edit_person', person_id=0) }}";
+
+function personUrl(template, id) {
+    return template.replace(/0(?=\/|$)/, String(id));
+}
+
+async function loadPersons(page = 1, search = '', status = '') {
+    const errorBox = document.getElementById('persons-error');
+    errorBox.hidden = true;
+    try {
+        const params = new URLSearchParams({
+            page: page,
+            per_page: perPage,
+            search: search,
+            status: status
+        });
+        
+        const response = await fetch('{{ url_for("registration_api.list_missing_persons") }}?' + params.toString());
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        
+        const tbody = document.querySelector('#persons-table tbody');
+        tbody.replaceChildren();
+        
+        (data.persons || []).forEach(person => {
+            const row = tbody.insertRow();
+            const nameCell = row.insertCell();
+            const nameLink = document.createElement('a');
+            nameLink.className = 'fw-semibold';
+            nameLink.href = personUrl(personDetailUrl, person.id);
+            nameLink.textContent = person.name;
+            nameCell.appendChild(nameLink);
+            [person.age || '—', person.gender || '—', person.last_seen_location || '—',
+                person.created_at ? new Date(person.created_at).toLocaleDateString() : '—'].forEach(value => {
+                row.insertCell().textContent = value;
+            });
+
+            const statusCell = row.insertCell();
+            const statusBadge = document.createElement('span');
+            statusBadge.className = `badge ${person.status === 'active' ? 'text-bg-success' : 'text-bg-secondary'}`;
+            statusBadge.textContent = person.status || 'active';
+            statusCell.appendChild(statusBadge);
+
+            const actions = row.insertCell();
+            actions.className = 'text-nowrap';
+            const viewLink = document.createElement('a');
+            viewLink.className = 'btn btn-sm btn-outline-primary me-1';
+            viewLink.href = personUrl(personDetailUrl, person.id);
+            viewLink.textContent = 'View';
+            const editLink = document.createElement('a');
+            editLink.className = 'btn btn-sm btn-outline-secondary';
+            editLink.href = personUrl(personEditUrl, person.id);
+            editLink.textContent = 'Edit';
+            actions.append(viewLink, editLink);
+        });
+
+        if (!data.persons || data.persons.length === 0) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 7;
+            cell.className = 'sf-empty-state';
+            cell.textContent = 'No cases match these filters.';
+        }
+        
+        // Update pagination
+        const pagination = document.getElementById('pagination');
+        pagination.replaceChildren();
+        
+        const totalPages = Math.ceil(data.total / perPage);
+        if (totalPages > 1) {
+            for (let i = 1; i <= totalPages; i++) {
+                const li = document.createElement('li');
+                li.className = `page-item ${i === page ? 'active' : ''}`;
+                li.innerHTML = `<a class="page-link" href="#" onclick="loadPersons(${i})">${i}</a>`;
+                pagination.appendChild(li);
+            }
+        }
+        
+    } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = `Cases could not be loaded: ${error.message}`;
+    }
+}
+
+document.getElementById('search-input').addEventListener('input', function(e) {
+    currentPage = 1;
+    loadPersons(currentPage, e.target.value, document.getElementById('status-filter').value);
+});
+
+document.getElementById('status-filter').addEventListener('change', function() {
+    currentPage = 1;
+    loadPersons(currentPage, document.getElementById('search-input').value, this.value);
+});
+
+loadPersons();
+</script>
+{% endblock %}

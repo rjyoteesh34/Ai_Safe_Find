@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SAFE FIND{% endblock %} · SAFE FIND</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    {% block head_extra %}{% endblock %}
+</head>
+<body class="{% if session.get('user_id') %}sf-authenticated{% else %}sf-public{% endif %}">
+    {% if session.get('user_id') %}
+    <div class="sf-app-shell">
+        <aside class="sf-sidebar">
+            <a class="sf-brand" href="{{ url_for('dashboard_page') }}">
+                <span class="sf-brand-mark"><i class="fas fa-location-crosshairs"></i></span>
+                <span><strong>SAFE FIND</strong><small>CASEWORK SYSTEM</small></span>
+            </a>
+
+            <div class="sf-nav-caption">Workspace</div>
+            <nav class="sf-nav" aria-label="Main navigation">
+                <a class="sf-nav-link {% if request.endpoint == 'dashboard_page' %}is-active{% endif %}" href="{{ url_for('dashboard_page') }}">
+                    <i class="fas fa-gauge-high"></i><span>Overview</span>
+                </a>
+                <a class="sf-nav-link {% if request.endpoint in ['persons.list_persons', 'persons.new_person', 'persons.person_detail', 'persons.edit_person'] %}is-active{% endif %}" href="{{ url_for('persons.list_persons') }}">
+                    <i class="fas fa-folder-open"></i><span>Missing persons</span>
+                </a>
+                <a class="sf-nav-link {% if request.endpoint == 'detection.detection_index' %}is-active{% endif %}" href="{{ url_for('detection.detection_index') }}">
+                    <i class="fas fa-camera"></i><span>Detection</span>
+                </a>
+                <a class="sf-nav-link {% if request.endpoint == 'alerts_page' %}is-active{% endif %}" href="{{ url_for('alerts_page') }}">
+                    <i class="fas fa-bell"></i><span>Alerts</span>
+                </a>
+                <a class="sf-nav-link {% if request.endpoint in ['detections_page', 'history_detail_page'] %}is-active{% endif %}" href="{{ url_for('detections_page') }}">
+                    <i class="fas fa-clock-rotate-left"></i><span>History</span>
+                </a>
+                <a class="sf-nav-link {% if request.endpoint == 'reports_page' %}is-active{% endif %}" href="{{ url_for('reports_page') }}">
+                    <i class="fas fa-chart-column"></i><span>Reports</span>
+                </a>
+            </nav>
+
+            <div class="sf-sidebar-bottom">
+                <div class="sf-system-state"><span class="sf-state-dot"></span><span>Local system</span></div>
+                <div class="sf-user">
+                    <a class="sf-user-profile {% if request.endpoint == 'profile_page' %}is-active{% endif %}"
+                       href="{{ url_for('profile_page') }}"
+                       aria-label="View profile for {{ session.get('username') }}">
+                        <span class="sf-user-avatar">{{ (session.get('username') or 'U')[:1]|upper }}</span>
+                        <span class="sf-user-details">
+                            <span class="sf-user-name">{{ session.get('username') }}</span>
+                            <small>View profile</small>
+                        </span>
+                    </a>
+                    <a class="sf-logout" href="{{ url_for('auth.logout_html') }}" aria-label="Log out" title="Log out">
+                        <i class="fas fa-arrow-right-from-bracket"></i>
+                    </a>
+                </div>
+            </div>
+        </aside>
+
+        <div class="sf-main">
+            <header class="sf-topbar">
+                <div class="sf-topbar-context">
+                    <span class="sf-topbar-kicker">SAFE FIND</span>
+                    <span class="sf-topbar-divider">/</span>
+                    <span>{% block page_context %}Casework workspace{% endblock %}</span>
+                </div>
+                <div class="sf-topbar-date"><i class="far fa-calendar"></i><span id="current-date"></span></div>
+            </header>
+    {% else %}
+    <header class="sf-public-header">
+        <a class="sf-brand sf-brand-public" href="{{ url_for('index') }}">
+            <span class="sf-brand-mark"><i class="fas fa-location-crosshairs"></i></span>
+            <span><strong>SAFE FIND</strong><small>CASEWORK SYSTEM</small></span>
+        </a>
+        <span class="sf-public-note">Missing-person casework prototype</span>
+    </header>
+    {% endif %}
+
+    <main class="{% if session.get('user_id') %}sf-content{% else %}sf-public-content{% endif %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+
+    {% if session.get('user_id') %}
+            <footer class="sf-footer">SAFE FIND <span>·</span> Missing-person casework prototype</footer>
+        </div>
+    </div>
+    {% endif %}
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>
+        const dateElement = document.getElementById('current-date');
+        if (dateElement) {
+            dateElement.textContent = new Intl.DateTimeFormat(undefined, {
+                weekday: 'short', month: 'short', day: 'numeric'
+            }).format(new Date());
+        }
+    </script>
+    {% block scripts_extra %}{% endblock %}
+</body>
+</html>

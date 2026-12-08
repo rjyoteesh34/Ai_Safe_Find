@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ person.name }} - {{ APP_NAME }}{% endblock %}
+{% block page_context %}Case #{{ person.id }}{% endblock %}
+
+{% block content %}
+<header class="sf-page-head">
+    <div>
+        <span class="sf-eyebrow">Case file · #{{ person.id }}</span>
+        <h1>{{ person.name }}</h1>
+        <p>Review identifying details, last-seen information, and related detections.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('persons.list_persons') }}">Back to cases</a>
+</header>
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body text-center">
+                {% if person.photo_path %}
+                <img src="{{ url_for('static', filename=person.photo_path) }}" class="img-fluid rounded" alt="Photo" style="max-height: 300px;">
+                {% else %}
+                <div class="bg-light rounded" style="height: 200px; display: flex; align-items: center; justify-content: center;">
+                    <i class="fas fa-user fa-5x text-muted"></i>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Details</h5>
+                <dl class="row">
+                    <dt class="col-sm-4">Age</dt>
+                    <dd class="col-sm-8">{{ person.age or 'Unknown' }}</dd>
+                    
+                    <dt class="col-sm-4">Gender</dt>
+                    <dd class="col-sm-8">{{ person.gender or 'Unknown' }}</dd>
+                    
+                    <dt class="col-sm-4">Last Seen Location</dt>
+                    <dd class="col-sm-8">{{ person.last_seen_location or 'Unknown' }}</dd>
+                    
+                    <dt class="col-sm-4">Last Seen Date</dt>
+                    <dd class="col-sm-8">{{ person.last_seen_date or 'Unknown' }}</dd>
+
+                    <dt class="col-sm-4">Description</dt>
+                    <dd class="col-sm-8">{{ person.description or 'Not provided' }}</dd>
+                    
+                    <dt class="col-sm-4">Contact Info</dt>
+                    <dd class="col-sm-8">{{ person.contact_info or 'Not provided' }}</dd>
+                    
+                    <dt class="col-sm-4">Status</dt>
+                    <dd class="col-sm-8">
+                        <span class="badge bg-{{ 'primary' if person.status == 'active' else 'secondary' }}">{{ person.status or 'active' }}</span>
+                    </dd>
+                    
+                    <dt class="col-sm-4">Registered By</dt>
+                    <dd class="col-sm-8">{{ person.registered_by_name or 'Unknown' }}</dd>
+                </dl>
+                
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('persons.edit_person', person_id=person.id) }}" class="btn btn-secondary">
+                        <i class="fas fa-edit"></i> Edit
+                    </a>
+                    <button class="btn btn-outline-danger" onclick="deletePerson({{ person.id }})">
+                        <i class="fas fa-trash"></i> Archive
+                    </button>
+                    <a href="{{ url_for('reports.person_report', person_id=person.id) }}" class="btn btn-outline-primary">
+                        <i class="fas fa-file-lines"></i> Case data
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col">
+        <ul class="nav nav-tabs" id="person-tabs">
+            <li class="nav-item">
+                <a class="nav-link active" data-bs-toggle="tab" href="#detections-tab">
+                    Detections History
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="tab" href="#embeddings-tab">
+                    Embeddings ({{ person.embeddings_count or 0 }})
+                </a>
+            </li>
+        </ul>
+        
+        <div class="tab-content">
+            <div class="tab-pane fade show active" id="detections-tab">
+                <div class="table-responsive mt-3">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Date/Time</th>
+                                <th>Source</th>
+                                <th>Similarity</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="person-detections">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div class="tab-pane fade" id="embeddings-tab">
+                <div class="mt-3">
+                    <p class="text-muted">Facial embeddings are used for matching. Each embedding represents
+                       a unique face representation for comparison.</p>
+                    <p><strong>Embedding count: {{ person.embeddings_count or 0 }}</strong></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadPersonDetections(personId) {
+    try {
+        const response = await fetch('/api/history/detections?matched_only=true&per_page=50');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('person-detections');
+        tbody.innerHTML = '';
+        
+        const personDetections = data.detections.filter(d => d.matched_person_id === personId);
+        
+        personDetections.forEach(det => {
+            const row = tbody.insertRow();
+            row.innerHTML = `
+                <td>${new Date(det.created_at).toLocaleString()}</td>
+                <td>${det.source_type}</td>
+                <td>${det.similarity_score ? ((det.similarity_score * 100).toFixed(2) + '%') : '-'}</td>
+                <td>
+                    <span class="badge bg-${det.verified === 1 ? 'success' : det.verified === 0 ? 'danger' : 'warning'}">
+                        ${det.verified === 1 ? 'Verified' : det.verified === 0 ? 'False' : 'Pending'}
+                    </span>
+                </td>
+            `;
+        });
+    } catch (error) {
+        console.error('Error loading detections:', error);
+    }
+}
+
+async function deletePerson(personId) {
+    if (!confirm('Archive this missing-person case? It will remain in the database.')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/registration/persons/' + personId, {
+            method: 'DELETE'
+        });
+        
+        if (response.ok) {
+            alert('Person archived successfully');
+            window.location.href = '{{ url_for("persons.list_persons") }}';
+        } else {
+            const data = await response.json();
+            alert(data.error || 'Failed to archive person');
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
+// Load detections on page load
+document.addEventListener('DOMContentLoaded', function() {
+    loadPersonDetections({{ person.id }});
+});
+</script>
+{% endblock %}
